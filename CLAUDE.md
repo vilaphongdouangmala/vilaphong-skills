@@ -107,6 +107,7 @@ All GitLab work goes through `glab` (authenticated to your host, check with `gla
 ### Git
 
 - Name branches after the implemented change (e.g. no `claude/` prefix).
+- **Write every new MR/PR body with the `mattpocock-skills:pr` skill**, then pass it to `glab mr create` or `gh pr create`.
 
 ---
 
