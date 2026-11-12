@@ -1,0 +1,516 @@
+<title>Backend Folder Reorg</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; trees and bars break into two-up grids that stack on phones. Cat coat accent (--coat, random per load from COATS), cool slate ink, mint for "after". */
+:root {
+  color-scheme: light;
+  --bg: #f5f6fa;
+  --surface: #ffffff;
+  --ink: #232838;
+  --muted: #5d6478;
+  --line: #dfe2ec;
+  --coat: #a3500a;
+  --coat-soft: #fde9d6;
+  --mint: #138a6a;
+  --mint-soft: #d9f3ea;
+  --rose: #c2415b;
+  --rose-soft: #fbe1e6;
+  --code-bg: #eef0f7;
+  --display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171a24; --surface: #1f2331; --ink: #e8eaf2; --muted: #a2a8bb; --line: #333a4d;
+    --coat: #f59a4a; --coat-soft: #3b2a1c; --mint: #4fd1a5; --mint-soft: #173a30;
+    --rose: #f27a92; --rose-soft: #3d1f27; --code-bg: #262b3b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171a24; --surface: #1f2331; --ink: #e8eaf2; --muted: #a2a8bb; --line: #333a4d;
+  --coat: #f59a4a; --coat-soft: #3b2a1c; --mint: #4fd1a5; --mint-soft: #173a30;
+  --rose: #f27a92; --rose-soft: #3d1f27; --code-bg: #262b3b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.9rem; font-weight: 800; }
+h3 { font-size: 1.25rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+code { font-family: var(--mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a { color: var(--coat); }
+.eyebrow { font-family: var(--mono); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--coat); font-weight: 600; }
+section { display: flex; flex-direction: column; gap: 18px; }
+.lede { color: var(--muted); font-size: 1.05rem; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+.hero h1 { font-size: clamp(2.4rem, 7vw, 4rem); font-weight: 800; }
+.hero h1 span { color: var(--coat); }
+.hero .cat { width: clamp(110px, 22vw, 190px); height: auto; }
+.hero-copy { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--mono); font-size: .78rem; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.chip b { color: var(--ink); }
+@media (max-width: 560px) { .hero { grid-template-columns: 1fr; } .hero .cat { order: -1; } }
+
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.stat .n { font-family: var(--display); font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat .l { font-size: .85rem; color: var(--muted); }
+.stat.good .n { color: var(--mint); }
+.stat.warm .n { color: var(--coat); }
+
+/* trees */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { font: 600 .9rem var(--body); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--coat); border-color: var(--coat); color: #fff; }
+.tab:focus-visible { outline: 3px solid var(--coat); outline-offset: 2px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 720px) { .pair { grid-template-columns: 1fr; } }
+.tree { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.tree header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-family: var(--display); font-weight: 700; }
+.tree header small { font-family: var(--mono); font-weight: 400; font-size: .75rem; color: var(--muted); }
+.tree.before header { background: var(--rose-soft); }
+.tree.after header { background: var(--mint-soft); }
+.tree pre { margin: 0; padding: 12px 14px; font-family: var(--mono); font-size: .8rem; line-height: 1.55; overflow-x: auto; color: var(--ink); }
+.tree .dim { color: var(--muted); }
+.tree .new { color: var(--mint); font-weight: 600; }
+.tree .gone { color: var(--rose); text-decoration: line-through; }
+.tree .hl { color: var(--coat); font-weight: 600; }
+.note { font-size: .92rem; color: var(--muted); }
+
+/* changes */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card .mr { font-family: var(--mono); font-size: .78rem; color: var(--coat); font-weight: 600; }
+.card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: .94rem; }
+.card .purr { font-size: .88rem; color: var(--muted); font-style: italic; }
+.flow { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; padding: 14px 16px; overflow-x: auto; }
+.flow pre { margin: 0; font-family: var(--mono); font-size: .8rem; line-height: 1.5; }
+
+/* docs bars */
+.docs { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.drow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 5.5rem; gap: 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.drow:last-child { border-bottom: 0; }
+.dname { font-family: var(--mono); font-size: .76rem; overflow-wrap: anywhere; }
+.bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bar { height: 8px; border-radius: 4px; min-width: 2px; }
+.bar.b { background: var(--rose); opacity: .55; }
+.bar.a { background: var(--mint); }
+.delta { font-family: var(--mono); font-size: .8rem; text-align: right; font-variant-numeric: tabular-nums; }
+.delta.down { color: var(--mint); font-weight: 600; }
+.delta.up { color: var(--coat); }
+.delta.same { color: var(--muted); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 560px) { .drow { grid-template-columns: minmax(0, 1fr) 4.5rem; } .bars { grid-column: 1 / -1; grid-row: 2; } }
+
+/* conventions */
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+.rules { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rules.conv { border-top: 4px solid var(--mint); }
+.rules.gotcha { border-top: 4px solid var(--coat); }
+.rules ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; font-size: .93rem; }
+.badge { align-self: flex-start; font-family: var(--mono); font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+.conv .badge { background: var(--mint-soft); color: var(--mint); }
+.gotcha .badge { background: var(--coat-soft); color: var(--coat); }
+
+/* merge */
+.merge { background: var(--coat-soft); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.merge ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+footer { text-align: center; color: var(--muted); font-size: .88rem; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.paws { color: var(--coat); opacity: .7; }
+@media (prefers-reduced-motion: no-preference) {
+  .tail { transform-origin: 150px 150px; animation: swish 3.2s ease-in-out infinite; }
+  @keyframes swish { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-9deg); } }
+}
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="hero-copy">
+    <div class="eyebrow">Umbrella MR !800 · apps/api</div>
+    <h1>Backend <span>folder reorg</span></h1>
+    <p class="lede">Shallow modules were deleted or inlined, flat folders were sorted into families, shared pieces got one home each, and the docs lost 857 lines net. Every function still does what it did before: no behaviour change, verified by the full test suite.</p>
+    <div class="chips">
+      <span class="chip">!789 · !791 · !792 · !793 · !794 · !795 · !797</span>
+      <span class="chip">each MR <b>/scrutinize: ship</b></span>
+    </div>
+  </div>
+  <svg class="cat" viewBox="0 0 200 200" role="img" aria-label="A cat sitting in a box labelled src/">
+    <path class="tail" d="M150 150 C 190 140, 192 95, 168 82" fill="none" stroke="var(--coat)" stroke-width="12" stroke-linecap="round"/>
+    <ellipse cx="100" cy="128" rx="50" ry="40" fill="var(--coat)"/>
+    <circle cx="100" cy="78" r="38" fill="var(--coat)"/>
+    <path d="M68 58 L62 26 L88 46 Z" fill="var(--coat)"/>
+    <path d="M132 58 L138 26 L112 46 Z" fill="var(--coat)"/>
+    <path d="M70 52 L67 35 L81 46 Z" fill="var(--coat-soft)"/>
+    <path d="M130 52 L133 35 L119 46 Z" fill="var(--coat-soft)"/>
+    <path d="M86 46 l6 10 M100 42 v12 M114 46 l-6 10" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+    <path d="M84 80 q5 -6 10 0 M106 80 q5 -6 10 0" fill="none" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M96 90 l4 4 l4 -4 Z" fill="var(--rose)"/>
+    <path d="M100 94 q-6 7 -12 3 M100 94 q6 7 12 3" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M60 90 h-22 M60 96 l-20 6 M140 90 h22 M140 96 l20 6" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+    <rect x="30" y="140" width="140" height="48" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="3"/>
+    <path d="M30 156 h140" stroke="var(--line)" stroke-width="3"/>
+    <text x="100" y="178" text-anchor="middle" font-family="var(--mono)" font-size="15" font-weight="600" fill="var(--ink)">src/</text>
+  </svg>
+</header>
+
+<section aria-labelledby="h-stats">
+  <h2 id="h-stats" class="eyebrow" style="font-family:var(--mono);font-size:.75rem">The headcount</h2>
+  <div class="stats">
+    <div class="stat warm"><span class="n">146</span><span class="l">files moved to a better spot</span></div>
+    <div class="stat good"><span class="n">6</span><span class="l">new files (one home each)</span></div>
+    <div class="stat"><span class="n">3</span><span class="l">files deleted outright</span></div>
+    <div class="stat good"><span class="n">−857</span><span class="l">net doc lines (1,480 out, 623 in)</span></div>
+    <div class="stat"><span class="n">2,713</span><span class="l">tests green, 171 suites</span></div>
+    <div class="stat good"><span class="n">0</span><span class="l">behaviour changes</span></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-tree">
+  <div class="eyebrow">Before / after</div>
+  <h2 id="h-tree">Where each file lives now</h2>
+  <p class="lede">Three folders changed shape. Pick one to compare. Red is the old location; green is the new one.</p>
+  <div class="tabs" role="tablist" aria-label="Folder to compare">
+    <button class="tab" role="tab" id="t-pr" aria-selected="true" aria-controls="p-pr">pricing-rules/</button>
+    <button class="tab" role="tab" id="t-ledger" aria-selected="false" aria-controls="p-ledger">ledger/</button>
+    <button class="tab" role="tab" id="t-src" aria-selected="false" aria-controls="p-src">src/ top level</button>
+  </div>
+
+  <div class="pair" id="p-pr" role="tabpanel" aria-labelledby="t-pr">
+    <div class="tree before"><header>Before <small>42 flat .ts files</small></header>
+<pre>pricing-rules/
+├── admin-ui-config.controller.ts
+├── authorization.ts
+├── caller.ts
+├── catalog.loader.ts
+├── price-trace(.controller).ts
+├── rule-trace(.controller).ts
+├── bundle-*.ts                  <span class="dim">×4</span>
+├── <span class="gone">legacy-report.ts</span>
+├── invoices.resolver.ts
+├── region.loader.ts
+├── formula-columns(-startup).ts
+├── formula/  <span class="dim">sql · text · tree</span>
+├── iso-date.ts
+├── tax-*.ts                     <span class="dim">×7</span>
+├── shipping-*.ts                <span class="dim">×8</span>
+├── rule.schema.ts
+├── qualified-terms.ts
+├── checkout-confirmation*.ts
+├── rules-fingerprint.ts
+├── sql-capture.ts
+├── table-order.ts
+├── pricing-rules.module.ts
+├── pricing-rules.service.ts
+└── rules/</pre></div>
+    <div class="tree after"><header>After <small>2 top-level files, 8 families</small></header>
+<pre>pricing-rules/
+├── <span class="new">catalog/</span>          <span class="dim">loaders, schema, terms</span>
+├── <span class="new">confirmation/</span>     <span class="dim">confirm-before-checkout</span>
+├── <span class="new">report/</span>           <span class="dim">fingerprint, manifest, sql-capture</span>
+├── <span class="new">trace/</span>            <span class="dim">price + rule trace</span>
+├── <span class="new">bundle/</span>           <span class="dim">resolver, columns, formula/</span>
+├── <span class="new">tax/</span>              <span class="dim">resolvers, comparison, labels</span>
+├── <span class="new">shipping/</span>         <span class="dim">rates, zones, admin-ui</span>
+├── <span class="new">shared/</span>           <span class="dim">iso-date, table-order</span>
+├── pricing-rules.module.ts
+├── pricing-rules.service.ts
+└── rules/
+
+<span class="hl">auth/</span>  <span class="dim">(moved out, see src/)</span>
+  caller.ts · authorization.ts</pre></div>
+  </div>
+
+  <div class="pair" id="p-ledger" role="tabpanel" aria-labelledby="t-ledger" hidden>
+    <div class="tree before"><header>Before <small>85 flat .ts files</small></header>
+<pre>ledger/
+├── order.projection.ts
+├── refund.projection.ts
+├── payment(-retried).projection.ts
+├── coupon-(issued|revoked).projection.ts
+├── inventory.projection.ts
+├── review-(note|flag).projection.ts
+├── projection.ts
+├── publish-projection.ts
+├── …8 more *.projection.ts
+├── subscription.projection.ts
+├── subscription-(normalize|renewal|compare).ts
+├── invoice-(summary|line).projection.ts
+├── merchant-link.ts · staff-role.ts · signature-sql.ts
+├── support-chat-feedback-(cursor|forwarded).repo.ts
+├── ledger.module.ts  <span class="dim">(also ran the sweep timer)</span>
+├── …repos, CLIs, rebuild, compare
+├── field-sources/
+└── sql/</pre></div>
+    <div class="tree after"><header>After <small>58 top-level + 2 new folders</small></header>
+<pre>ledger/
+├── <span class="new">projections/</span>      <span class="dim">18 files: every platform project*()</span>
+│   └── <span class="new">checkout-confirmation.projection.ts</span>
+├── <span class="new">subscriptions/</span>    <span class="dim">9 files: subscription + invoice projections</span>
+├── <span class="new">projection-sweep.scheduler.ts</span>
+├── projection-registry.ts  <span class="dim">type → ProjectFn</span>
+├── ledger.module.ts  <span class="dim">(just wiring now)</span>
+├── …repos, CLIs, rebuild, compare
+├── field-sources/
+└── sql/
+
+<span class="hl">feedback/</span>  <span class="dim">(repos moved home)</span>
+  support-chat-feedback-(cursor|forwarded).repo.ts</pre></div>
+  </div>
+
+  <div class="pair" id="p-src" role="tabpanel" aria-labelledby="t-src" hidden>
+    <div class="tree before"><header>Before <small>src/</small></header>
+<pre>src/
+├── common/
+├── config/
+├── feedback/
+│   └── ports/  <span class="dim">sheets.port · google-sheets.adapter</span>
+├── return-cases/
+├── scan-metrics/
+│   └── receipt-scan.(download|locator).ts
+├── ledger/
+├── pricing-rules/
+├── reports/
+│   └── <span class="gone">reports.module.ts</span>
+└── …24 more areas</pre></div>
+    <div class="tree after"><header>After <small>src/</small></header>
+<pre>src/
+├── <span class="new">auth/</span>             <span class="dim">caller, authorization</span>
+├── common/
+│   └── <span class="new">interval-ticker.ts</span>
+├── config/          <span class="dim">+ SEARCH / MAILER URLs</span>
+├── feedback/        <span class="dim">ports/ flattened, + 2 repos</span>
+├── return-cases/
+│   └── <span class="new">return-case.contract.ts</span>
+├── <span class="new">receipt-scan/</span>     <span class="dim">ReceiptScanModule + download, locator</span>
+├── scan-metrics/
+├── ledger/
+├── pricing-rules/
+├── reports/         <span class="dim">module folded into PricingRulesModule</span>
+└── …24 more areas</pre></div>
+  </div>
+  <p class="note">Moves are pure <code>git mv</code> plus import-path rewrites. The diff's 146 renames carry their history, so <code>git log --follow</code> still works.</p>
+</section>
+
+<section aria-labelledby="h-code">
+  <div class="eyebrow">The code changes</div>
+  <h2 id="h-code">What each MR did, in plain words</h2>
+  <p class="lede">The rule for every change was the <em>deletion test</em>: imagine deleting the module. If its complexity vanishes, it was only passing calls through, so inline it. If the complexity reappears in N callers, it earns its keep, so give it one clear home.</p>
+  <div class="cards">
+    <article class="card">
+      <span class="mr">!789 · shallow modules</span>
+      <h3>Pass-through modules removed</h3>
+      <ul>
+        <li><code>buildXlsx</code> was a one-line wrapper over <code>buildWorkbook</code>: deleted.</li>
+        <li><code>newUlid()</code> duplicated <code>newId()</code>: callers use <code>newId()</code>.</li>
+        <li><code>legacy-report.ts</code> folded into <code>catalog.loader.ts</code>, its only caller.</li>
+        <li>Three copies of the actor rule became <code>operatorFrom(headers) ?? SYSTEM_ACTOR</code>.</li>
+        <li>5 dead <code>*In</code> aliases and <code>ParsedEnv</code> removed; 6 internals of <code>projection.ts</code> un-exported.</li>
+      </ul>
+    </article>
+    <article class="card">
+      <span class="mr">!791 · pricing rules by family</span>
+      <h3>One folder per family</h3>
+      <ul>
+        <li>42 flat files sorted into <code>bundle/</code>, <code>tax/</code>, <code>shipping/</code>, plus shared <code>catalog/</code>, <code>report/</code>, <code>trace/</code>, <code>shared/</code>.</li>
+        <li><code>caller</code> and <code>authorization</code> moved to <code>src/auth/</code>, since other areas use them too.</li>
+        <li><code>__dirname</code> loaders and <code>rules-fingerprint</code> paths updated one level deeper; the built <code>dist</code> was loaded and checked.</li>
+      </ul>
+      <p class="purr">The one accepted side effect lives here (see the merge notes).</p>
+    </article>
+    <article class="card">
+      <span class="mr">!792 · modules and URLs</span>
+      <h3>One module per shared thing</h3>
+      <ul>
+        <li><code>ReportsModule</code> held nothing of its own: folded into <code>PricingRulesModule</code>.</li>
+        <li><code>SEARCH_INTERNAL_URL</code> and <code>MAILER_INTERNAL_URL</code> are now in <code>config.schema.ts</code> and read as <code>config.search.baseUrl</code> / <code>config.mailer.baseUrl</code>, same defaults.</li>
+        <li><code>ReceiptScanModule</code> exports the scan download and locator once, instead of each consumer re-providing them.</li>
+      </ul>
+    </article>
+    <article class="card">
+      <span class="mr">!793 · IntervalTicker</span>
+      <h3>One ticker for interval jobs</h3>
+      <ul>
+        <li>New <code>IntervalTicker(work, onError)</code> with <code>start(ms)</code> and <code>stop()</code>; <code>stop()</code> waits for a run in flight.</li>
+        <li>Used by the daily sales report, usage report and status syncer, which each hand-rolled their own <code>setInterval</code> loop.</li>
+        <li>The receipt sweeper and invoice fetcher kept their own loops: their timing rules differ.</li>
+      </ul>
+    </article>
+    <article class="card">
+      <span class="mr">!794 · projection ownership</span>
+      <h3>ledger projects, features promise</h3>
+      <ul>
+        <li>The registry maps each event type straight to its <code>ProjectFn</code>.</li>
+        <li>The sweep timer moved out of <code>LedgerModule</code>'s class body into <code>ProjectionSweepScheduler</code>, verbatim.</li>
+        <li><code>return-case.contract.ts</code> holds the type constants and facts schema the feature commits; the projection imports them.</li>
+        <li>Support-chat feedback repos moved to <code>src/feedback/</code>, next to their only user.</li>
+      </ul>
+    </article>
+    <article class="card">
+      <span class="mr">!797 · env example</span>
+      <h3>Empty URL in .env.example</h3>
+      <ul>
+        <li><code>MAILER_INTERNAL_URL=</code> (empty) reached the API as <code>""</code>, because the schema default only applies when the variable is unset, so local <code>/send</code> failed.</li>
+        <li>The example now sets <code>http://mailer:8025</code>, and its comment explains why.</li>
+      </ul>
+    </article>
+  </div>
+  <div class="flow" aria-label="Who owns what after !794">
+<pre>  feature (e.g. return-cases/)              ledger/
+  ┌──────────────────────────────┐          ┌───────────────────────────────┐
+  │ return-case.contract.ts      │  types   │ projections/                  │
+  │  type constants, facts schema│ ───────> │  return-case.projection.ts    │
+  │  command builders            │          │ projection-registry.ts        │
+  └──────────────┬───────────────┘          │  type ──> ProjectFn           │
+                 │ EventStore.append()      └───────────────┬───────────────┘
+                 v                                          │ project
+            event log   ──────── event body ───────────────>  ledger rows</pre>
+  </div>
+</section>
+
+<section aria-labelledby="h-docs">
+  <div class="eyebrow">Docs and non-code</div>
+  <h2 id="h-docs">Docs: 857 lines shorter net</h2>
+  <p class="lede">Line counts before and after, drawn to one scale (longest file = 773 lines). Doc subagents pruned, compacted, re-pointed and de-duplicated. A doc that only restated code or another doc lost the copy. The gotchas stayed.</p>
+  <div class="legend"><span><i style="background:var(--rose);opacity:.55"></i>before</span><span><i style="background:var(--mint)"></i>after</span></div>
+  <div class="docs" id="docs"></div>
+  <p class="note"><code>docs/catalog-switch.md</code> was deleted; its one live gotcha moved to <code>docs/areas/catalog.md</code>. ADRs and frozen migrations were left exactly as written.</p>
+</section>
+
+<section aria-labelledby="h-conv">
+  <div class="eyebrow">New in apps/api/CLAUDE.md</div>
+  <h2 id="h-conv">We wrote down the house rules</h2>
+  <p class="lede">So the next agent (or human) who adds a file knows where it goes and what breaks when it moves. Two new sections: <strong>conventions</strong> ("Where code goes") and <strong>gotchas</strong> ("Before you move, rename or edit").</p>
+  <div class="two">
+    <div class="rules conv">
+      <span class="badge">Conventions</span>
+      <h3>Where code goes</h3>
+      <ul>
+        <li><b>ledger owns projection functions; the committing feature owns the contract.</b> <code>project*</code> lives in <code>ledger/projections/</code> (subscriptions and invoices in <code>ledger/subscriptions/</code>); type constants and schemas live with the feature.</li>
+        <li><b>Pricing rules are grouped by family</b>; pieces several families use sit in <code>catalog/</code>, <code>report/</code>, <code>trace/</code>, <code>shared/</code>.</li>
+        <li><b>Code several areas use</b> goes in <code>src/auth/</code> or <code>src/common/</code>. A shared provider gets one module that exports it.</li>
+        <li><b>New env vars</b> go in <code>config.schema.ts</code> and are read through <code>ConfigService</code>; the few direct <code>process.env</code> reads are listed.</li>
+        <li><b>An operator CLI with testable logic is two files:</b> <code>foo.ts</code> holds the logic, <code>foo-cli.ts</code> loads env and runs it.</li>
+      </ul>
+    </div>
+    <div class="rules gotcha">
+      <span class="badge">Gotchas</span>
+      <h3>Before you move, rename or edit</h3>
+      <ul>
+        <li><b>Rulebook fingerprint.</b> Files in <code>PRICING_RULE_MODULES</code> are hashed (compiled JS in production). Any byte change, even an import path rewritten by a move, records a new <code>PRICING_RULES_RECORDED</code> per rule set.</li>
+        <li><b>Runtime file paths.</b> Catalog loaders read <code>rules/</code>, <code>strings.yaml</code>, <code>regions.yaml</code> via <code>__dirname</code>; <code>nest-cli.json</code> copies assets by glob. Move one, update both.</li>
+        <li><b>Paths named outside the app:</b> compose runs <code>dist/events/migrate-cli.js</code> and <code>dist/ledger/migrate-cli.js</code>; <code>apps/worker</code> CI reads <code>src/ledger/sql/migrations</code>.</li>
+        <li><b><code>declaration: true</code>:</b> a type in an exported signature stays exported.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-merge">
+  <div class="merge">
+    <div class="eyebrow">Before you merge !800</div>
+    <h2 id="h-merge">Three things to know</h2>
+    <ul>
+      <li><b>One accepted side effect.</b> !791 moved files that the rulebook fingerprint hashes, so each rule set records one <code>PRICING_RULES_RECORDED</code> on its next run. Prices are unchanged.</li>
+      <li><b>Revert of the revert.</b> The six MRs briefly landed on <code>main</code> and were reverted by !799. This branch carries <code>4f2a9c1e</code>, which reverts that revert, so the full refactor shows in the diff and lands on merge.</li>
+      <li><b>Verified state.</b> <code>apps/api</code> on this branch is byte-identical to the stack top that passed build, typecheck, lint and the full jest run. Int-specs were typechecked, not run (they need a database).</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <svg class="paws" width="120" height="22" viewBox="0 0 120 22" aria-hidden="true">
+    <g fill="currentColor"><circle cx="10" cy="14" r="5"/><circle cx="4" cy="6" r="2.4"/><circle cx="10" cy="3" r="2.4"/><circle cx="16" cy="6" r="2.4"/></g>
+    <g fill="currentColor" transform="translate(50 0)"><circle cx="10" cy="14" r="5"/><circle cx="4" cy="6" r="2.4"/><circle cx="10" cy="3" r="2.4"/><circle cx="16" cy="6" r="2.4"/></g>
+    <g fill="currentColor" transform="translate(100 0)"><circle cx="10" cy="14" r="5"/><circle cx="4" cy="6" r="2.4"/><circle cx="10" cy="3" r="2.4"/><circle cx="16" cy="6" r="2.4"/></g>
+  </svg>
+  <span>Same cat, tidier box. Purr-reviewed and ready for !800.</span>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  // Coat per load. Each pair is [light, dark]; each clears 4.5:1 as text on --surface and on its soft.
+  var COATS = [
+    { coat: ["#a3500a", "#f59a4a"], soft: ["#fde9d6", "#3b2a1c"] }, // ginger tabby
+    { coat: ["#2f3445", "#c9cede"], soft: ["#e3e5ee", "#2c3142"] }, // tuxedo
+    { coat: ["#4f6185", "#9fb2d6"], soft: ["#e2e8f3", "#232c3d"] }, // blue grey
+    { coat: ["#85591a", "#e3b56a"], soft: ["#f6ead2", "#3a2f1c"] }, // cream
+    { coat: ["#6b4a36", "#d1a98c"], soft: ["#efe3da", "#34271f"] }  // seal point
+  ];
+  var c = COATS[Math.floor(Math.random() * COATS.length)], root = document.documentElement.style;
+  root.setProperty("--coat", "light-dark(" + c.coat[0] + ", " + c.coat[1] + ")");
+  root.setProperty("--coat-soft", "light-dark(" + c.soft[0] + ", " + c.soft[1] + ")");
+
+  var docs = [
+    ["apps/api/CONTEXT.md", 773, 546],
+    ["docs/event-payload-guide.md", 721, 668],
+    ["src/subscriptions/README.md", 424, 84],
+    ["docs/pricing-rules/README.md (root)", 280, 280],
+    ["docs/tax-rounding.md", 192, 190],
+    ["src/ledger/sql/migrations/README.md", 134, 35],
+    ["src/invoices/README.md", 107, 56],
+    ["apps/api/CLAUDE.md", 87, 102],
+    ["apps/api/README.md", 79, 31],
+    ["docs/areas/ledger-documents.md", 64, 37],
+    ["docs/areas/checkout.md", 63, 63],
+    ["docs/catalog-switch.md", 56, 0],
+    ["docs/areas/subscriptions.md", 35, 35],
+    ["docs/areas/catalog.md", 22, 23],
+    ["docs/areas/invoices.md", 21, 43],
+    ["docs/areas/accounts.md", 17, 15],
+    ["docs/areas/price-trace.md", 17, 23],
+    ["docs/areas/files.md", 12, 16]
+  ];
+  var max = 773, host = document.getElementById("docs");
+  docs.forEach(function (d) {
+    var diff = d[2] - d[1];
+    var cls = diff < 0 ? "down" : diff > 0 ? "up" : "same";
+    var label = d[2] === 0 ? "deleted" : (diff > 0 ? "+" : diff < 0 ? "−" : "±") + Math.abs(diff);
+    var row = document.createElement("div");
+    row.className = "drow";
+    row.innerHTML =
+      '<span class="dname"></span>' +
+      '<span class="bars"><span class="bar b" style="width:' + (d[1] / max * 100) + '%"></span>' +
+      '<span class="bar a" style="width:' + (d[2] / max * 100) + '%"></span></span>' +
+      '<span class="delta ' + cls + '">' + d[1] + "→" + d[2] + "<br>" + label + "</span>";
+    row.querySelector(".dname").textContent = d[0];
+    if (d[2] === 0) row.querySelector(".bar.a").style.minWidth = "0";
+    host.appendChild(row);
+  });
+
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { select(t); });
+    t.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        select(n); n.focus();
+      }
+    });
+  });
+  select(tabs[0]);
+})();
+</script>

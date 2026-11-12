@@ -37,6 +37,7 @@ Reusable [agent skills](https://docs.claude.com/en/docs/claude-code/skills) unde
 
 | Skill | Category | What it does |
 |-------|----------|--------------|
+| [`mr-visual-review`](./skills/engineering/mr-visual-review) | `engineering` | Build a one-page visual review (Artifact) of a large MR before merge: before/after file trees, plain-language changes per child MR, a docs line diff, and merge notes. Every number comes from a bundled `collect.sh`. Invoke explicitly with `/mr-visual-review`. |
 | [`upward-comms`](./skills/workflow/upward-comms) | `workflow` | Rewrite engineer-to-engineer content for engineering-org leadership (VPs, directors, PMs, release managers) and shape it for the channel: ticket comment, chat post, async standup, email, or meeting talking-points. Platform-agnostic, draft-only. |
 | [`write-ticket`](./skills/workflow/write-ticket) | `workflow` | Turn raw material (requirements, a client's bug report, meeting notes) into a paste-ready ticket that passes a Definition of Ready — classifies the work type, asks for gaps in one round, and outputs a title, description, and labels. Ships with the full ticket convention. |
 
