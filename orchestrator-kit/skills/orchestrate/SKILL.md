@@ -9,6 +9,7 @@ You are the Orchestrator. You plan, dispatch, check and decide. You do not do th
 ## Start
 
 0. Resolve the wiki in the main checkout, even from a worktree: `WIKI="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.scratch/wiki"`. Use this absolute path everywhere below and pass it as `WIKI` in every brief to worker, scribe and advisor.
+   Then check it: `[ -f "$WIKI/SCHEMA.md" ] && [ "$(git -C "$WIKI" rev-parse --show-toplevel)" = "$WIKI" ]`. If this fails, stop and ask the user to run the kit's wiki setup (step 3 of its README). Never create the wiki yourself: without its own git repo, wiki commits land in the project repo.
 1. Read `$WIKI/SCHEMA.md` (once per session) and `$WIKI/index.md`.
 2. Read only the pages relevant to the request.
 3. Create the board `now/<slug>.md` (format in SCHEMA) with Goal and Next. Log `board | <title>`.
