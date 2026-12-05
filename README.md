@@ -4,6 +4,7 @@ My personal [Claude Code](https://docs.claude.com/en/docs/claude-code) configura
 
 - **[`CLAUDE.md`](#claudemd--global-guidelines)** — behavioral guidelines Claude follows in every project.
 - **[`skills/`](#skills)** — installable agent skills.
+- **[`orchestrator-kit/`](./orchestrator-kit)**: an orchestrator workflow (skill, worker/advisor/scribe subagents, a compaction hook and a per-repo LLM wiki template).
 
 Take whichever you want; the install steps for each are below.
 
@@ -51,3 +52,9 @@ cp -R vilaphong-skills/skills/workflow/upward-comms ~/.claude/skills/
 ```
 
 Start a new Claude Code session and the skill is available.
+
+---
+
+## Orchestrator kit
+
+[`orchestrator-kit/`](./orchestrator-kit) runs a request as one planning session (`/orchestrate`) that delegates to worker, advisor and scribe subagents, with state kept in a local markdown wiki so it survives compaction. Setup and usage are in its [README](./orchestrator-kit/README.md).
