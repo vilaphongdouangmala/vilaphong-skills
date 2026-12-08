@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digest Settings Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Fictional worked example for the before-after-map skill. Each lens is a Before | After pair; shared nodes share a row. */
+:root {
+  --bg: #f7f7f6;
+  --surface: #ffffff;
+  --fg: #1c1d1f;
+  --muted: #64676d;
+  --line: #d9dadc;
+  --accent: #2b5fd9;
+  --accent-soft: #e6edfb;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141517; --surface: #1c1d20; --fg: #e8e9eb; --muted: #9b9ea4; --line: #33353a;
+    --accent: #7fa3f5; --accent-soft: #1f2a44; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141517; --surface: #1c1d20; --fg: #e8e9eb; --muted: #9b9ea4; --line: #33353a;
+  --accent: #7fa3f5; --accent-soft: #1f2a44; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: var(--font-sans); font-size: 16px; line-height: 1.6;
+  padding: 40px 16px 72px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 56px; }
+h1, h2, h3 { line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); }
+h2 { font-size: 1.5rem; }
+p { margin: 0; max-width: 68ch; }
+code { font-family: var(--font-code); font-size: 0.86em; }
+.lede { font-size: 1.1rem; color: var(--muted); }
+.ref { font-size: 0.95rem; color: var(--muted); }
+header, section, .section-head { display: grid; gap: 12px; }
+section { gap: 20px; }
+.tag { font-size: 0.7rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 6px; margin-left: 8px; vertical-align: 2px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; color: var(--muted); }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } .chain .gap { display: none; } }
+.side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.side-label { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.chain { display: grid; }
+.node { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 14px; display: grid; gap: 2px; min-width: 0; }
+.node.changed { border-color: var(--accent); }
+.node.new { border-color: var(--accent); }
+.node.new .what::after { content: "new"; font-size: 0.7rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 6px; margin-left: 8px; vertical-align: 2px; }
+.node.changed .what::after { content: "changed"; font-size: 0.7rem; font-weight: 600; color: var(--accent); margin-left: 8px; vertical-align: 2px; }
+.node.removed { border-style: dashed; color: var(--muted); }
+.node.removed .what { text-decoration: line-through; }
+.node.removed .what::after { content: "removed"; font-size: 0.7rem; font-weight: 600; margin-left: 8px; vertical-align: 2px; text-decoration: none; display: inline-block; }
+.node.gap { visibility: hidden; }
+.sys { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.what { font-weight: 600; overflow-wrap: anywhere; }
+.how { font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+.arrow { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-left: 18px; font-size: 0.82rem; color: var(--muted); }
+.arrow::before { content: "\2193"; font-size: 1rem; }
+.arrow.up::before { content: "\2191"; }
+.arrow.gap { visibility: hidden; }
+.arrow.new { color: var(--accent); }
+.arrow.removed { text-decoration: line-through; }
+.note { font-size: 0.92rem; color: var(--muted); border-left: 2px solid var(--line); padding-left: 12px; }
+ul.means { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 72ch; }
+a { color: var(--accent); }
+
+.stack { display: grid; gap: 16px; }
+pre.mermaid { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow-x: auto; font-family: var(--font-code); font-size: 0.82rem; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 600px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; }
+td.old { color: var(--muted); }
+footer { font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Digest Settings Map</h1>
+    <p class="lede">A digest's schedule and audience used to live in a YAML file baked into the sender image. They now live per digest in the database, are edited on a web page, and every change is written to the audit log.</p>
+    <p class="ref"><strong>MR !412</strong> on <code>feat/digest-settings</code> · ADR-0021 (Digest settings)</p>
+  </header>
+
+  <div class="legend">
+    <span><span class="tag">new</span> added on the After side</span>
+    <span><s>struck, dashed</s> removed on the Before side</span>
+    <span>accent border: changed</span>
+    <span>plain: kept</span>
+  </div>
+
+  <section id="lens-architecture">
+    <div class="section-head">
+      <h2>Architecture</h2>
+      <p>The schedule source moves from a file in the sender image to a table the API owns.</p>
+    </div>
+    <div class="pair">
+      <div class="side before">
+        <span class="side-label">Before</span>
+        <div class="chain">
+          <div class="node gap" aria-hidden="true"><span class="sys">web</span><span class="what">-</span><span class="how">-</span></div>
+          <div class="arrow gap" aria-hidden="true">-</div>
+          <div class="node gap" aria-hidden="true"><span class="sys">API</span><span class="what">-</span><span class="how">-</span></div>
+          <div class="arrow gap" aria-hidden="true">-</div>
+          <div class="node" id="n-store"><span class="sys">store</span><span class="what">Postgres</span><span class="how">subscribers, sent digests</span></div>
+          <div class="arrow up">SQL</div>
+          <div class="node changed" id="n-sender"><span class="sys">sender</span><span class="what">Sender worker</span><span class="how">loads the YAML once at boot</span></div>
+          <div class="arrow up removed">copied into the image at build</div>
+          <div class="node removed" id="n-digests-yaml"><span class="sys">git</span><span class="what"><code>digests.yaml</code></span><span class="how">every digest's schedule and audience in one file</span></div>
+        </div>
+        <p class="note">A schedule change needs a merge and a redeploy of the sender.</p>
+      </div>
+      <div class="side after">
+        <span class="side-label">After</span>
+        <div class="chain">
+          <div class="node new" id="n-settings-page"><span class="sys">web</span><span class="what">Digest Settings page</span><span class="how"><code>/digests/:id/settings</code></span></div>
+          <div class="arrow new">HTTP <code>PUT /api/digests/:id/settings</code></div>
+          <div class="node new" id="n-settings-api"><span class="sys">API</span><span class="what">Settings endpoint</span><span class="how">validates, writes settings and an audit row in one transaction</span></div>
+          <div class="arrow">SQL</div>
+          <div class="node changed" id="n-store-after"><span class="sys">store</span><span class="what">Postgres</span><span class="how">+ <code>digest_settings</code>, + <code>audit_log</code></span></div>
+          <div class="arrow up new">SQL, each minute</div>
+          <div class="node changed" id="n-sender-after"><span class="sys">sender</span><span class="what">Sender worker</span><span class="how">reads <code>digest_settings</code> on every tick</span></div>
+        </div>
+        <p class="note">A schedule change is live on the next tick, with no deploy.</p>
+      </div>
+    </div>
+    <ul class="means">
+      <li>The API now owns digest settings; the sender only reads them (<a href="#n-settings-api">Settings endpoint</a>).</li>
+      <li>The sender no longer depends on a file in its own image (<a href="#n-digests-yaml"><code>digests.yaml</code></a> removed).</li>
+      <li>Postgres gains two tables, so the store is the one source of truth (<a href="#n-store-after">Postgres</a>).</li>
+    </ul>
+  </section>
+
+  <section id="lens-journey">
+    <div class="section-head">
+      <h2>Journey: changing a schedule</h2>
+      <p>Editing a schedule moves from an engineer's job to an editor's job.</p>
+    </div>
+    <div class="pair">
+      <div class="side before">
+        <span class="side-label">Before</span>
+        <div class="chain">
+          <div class="node removed" id="n-j-edit-yaml"><span class="sys">git</span><span class="what">Engineer edits <code>digests.yaml</code></span><span class="how">opens a merge request</span></div>
+          <div class="arrow removed">review, merge</div>
+          <div class="node removed" id="n-j-deploy"><span class="sys">CI</span><span class="what">Build and deploy the sender</span><span class="how">the worker restarts</span></div>
+          <div class="arrow">next run</div>
+          <div class="node" id="n-j-send"><span class="sys">sender</span><span class="what">Digest goes out on the new schedule</span></div>
+        </div>
+      </div>
+      <div class="side after">
+        <span class="side-label">After</span>
+        <div class="chain">
+          <div class="node new" id="n-j-edit-page"><span class="sys">web</span><span class="what">Editor changes the schedule</span><span class="how">daily or weekly, time of day, audience</span></div>
+          <div class="arrow new">Save</div>
+          <div class="node new" id="n-j-saved"><span class="sys">API</span><span class="what">Settings saved and audited</span><span class="how">a bad value is refused with a field error</span></div>
+          <div class="arrow">next tick</div>
+          <div class="node" id="n-j-send-after"><span class="sys">sender</span><span class="what">Digest goes out on the new schedule</span></div>
+        </div>
+      </div>
+    </div>
+    <ul class="means">
+      <li>An editor gains a step they own end to end (<a href="#n-j-edit-page">Editor changes the schedule</a>).</li>
+      <li>Review and deploy leave the path (<a href="#n-j-deploy">Build and deploy</a> removed).</li>
+      <li>Validation moves from code review to the API (<a href="#n-j-saved">Settings saved and audited</a>).</li>
+    </ul>
+  </section>
+
+  <section id="lens-sequence-save">
+    <div class="section-head">
+      <h2>Sequence: saving settings <span class="tag">new</span></h2>
+      <p>A flow that did not exist before, so only the After is drawn.</p>
+    </div>
+    <div class="stack">
+      <pre class="mermaid">
+sequenceDiagram
+  participant Web as web: Settings page
+  participant API as API: Settings endpoint
+  participant DB as store: Postgres
+  Web->>API: PUT /api/digests/:id/settings
+  API->>API: validate schedule and audience
+  API->>DB: BEGIN; upsert digest_settings; insert audit_log; COMMIT
+  DB-->>API: ok
+  API-->>Web: 200 settings
+      </pre>
+    </div>
+    <ul class="means">
+      <li>The settings row and its audit row commit together, so no change goes unrecorded.</li>
+      <li>The browser waits for the reply, so the editor sees a refusal on the spot.</li>
+    </ul>
+  </section>
+
+  <section id="lens-sequence-send">
+    <div class="section-head">
+      <h2>Sequence: sending a digest</h2>
+      <p>The tick now asks the store which digests are due.</p>
+    </div>
+    <div class="stack">
+      <span class="side-label">Before</span>
+      <pre class="mermaid">
+sequenceDiagram
+  participant Clock as sender: tick
+  participant Sender as sender: worker
+  participant DB as store: Postgres
+  Clock->>Sender: every minute
+  Sender->>Sender: [removed] match in-memory YAML schedule
+  Sender->>DB: select subscribers
+  DB-->>Sender: rows
+  Sender-)DB: insert sent_digests
+      </pre>
+      <span class="side-label">After</span>
+      <pre class="mermaid">
+sequenceDiagram
+  participant Clock as sender: tick
+  participant Sender as sender: worker
+  participant DB as store: Postgres
+  Clock->>Sender: every minute
+  rect rgba(43, 95, 217, 0.12)
+  Sender->>DB: [new] select due rows from digest_settings
+  DB-->>Sender: [new] due digests
+  end
+  Sender->>DB: select subscribers
+  DB-->>Sender: rows
+  Sender-)DB: insert sent_digests
+      </pre>
+    </div>
+    <ul class="means">
+      <li>The sender's schedule check is now a query, not in-memory state (<a href="#n-sender-after">Sender worker</a>).</li>
+      <li>Subscriber lookup and the sent record are unchanged.</li>
+    </ul>
+  </section>
+
+  <section id="moved">
+    <h2>What moved where</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Concern</th><th>Before</th><th>After</th></tr></thead>
+        <tbody>
+          <tr><td>Where it is authored</td><td class="old"><code>digests.yaml</code> in git</td><td>Digest Settings page</td></tr>
+          <tr><td>Where it is stored</td><td class="old">Sender image, in memory at boot</td><td><code>digest_settings</code> table</td></tr>
+          <tr><td>Its key</td><td class="old">YAML map key (digest name)</td><td><code>digest_id</code></td></tr>
+          <tr><td>Its record of change</td><td class="old">git history</td><td><code>audit_log</code> row per save</td></tr>
+          <tr><td>How it goes live</td><td class="old">Redeploy of the sender</td><td>Next sender tick</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="left-out">
+    <h2>What this page leaves out</h2>
+    <ul class="means">
+      <li>Per component: the files and symbols behind each node.</li>
+      <li>Per edge: request and response shapes for <code>PUT /api/digests/:id/settings</code>.</li>
+      <li>Tests that cover validation and the audit transaction.</li>
+      <li>Rollout: the one-time import of <code>digests.yaml</code> into <code>digest_settings</code>.</li>
+    </ul>
+  </section>
+
+  <footer>Fictional example. Sources would be the MR description, the ADR, and the code at the merge-base and at the MR head.</footer>
+</div>
+</body>
+</html>
