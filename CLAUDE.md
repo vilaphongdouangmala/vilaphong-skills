@@ -109,6 +109,18 @@ All GitLab work goes through `glab` (authenticated to your host, check with `gla
 - Name branches after the implemented change (e.g. no `claude/` prefix).
 - **Write every new MR/PR body with the `mattpocock-skills:pr` skill**, then pass it to `glab mr create` or `gh pr create`.
 
+## 8. Explain in ASD-STE100
+
+**Write every explanation to me in ASD-STE100 Simplified Technical English.**
+
+Applies to chat replies: explanations, summaries, plans, status reports, and questions.
+
+- One topic per sentence. Procedural sentences: max 20 words. Descriptive sentences: max 25 words.
+- Active voice. Imperative mood for instructions ("Run the tests.").
+- Approved words with their one approved meaning; one term per concept, used consistently.
+- Technical names and technical verbs stay as is: code identifiers, commands, file paths, product names, error text.
+- Paragraphs: max 6 sentences. Put sequential steps in a numbered list, one action per step.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
