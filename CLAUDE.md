@@ -120,6 +120,16 @@ Applies to chat replies: explanations, summaries, plans, status reports, and que
 - Approved words with their one approved meaning; one term per concept, used consistently.
 - Technical names and technical verbs stay as is: code identifiers, commands, file paths, product names, error text.
 - Paragraphs: max 6 sentences. Put sequential steps in a numbered list, one action per step.
+- Cite an issue, MR or PR number with its name: "!123 (retry failed payments)". Shorten a long name.
+
+## 9. LLM wiki
+
+Some projects keep an LLM wiki in the main checkout at `.scratch/wiki/` (own git repo). Resolve it from worktrees too: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.scratch/wiki"`.
+
+- If `SCHEMA.md` exists there, read `index.md` before you start non-trivial work, then only the pages that apply. `pages/lessons/` holds traps and measured facts.
+- Pages are written by the scribe and advisor agents, by the rules in `SCHEMA.md`. Outside `/orchestrate`, when an answer is worth keeping (research, a measurement, a comparison, a trap), offer in one line to save it. On a yes, write it to `raw/<date>-<topic>.md` and have the scribe ingest it.
+- The repo is the source of truth for code and ADRs. If a wiki page conflicts with the code, trust the code and say so.
+- Auto-memory keeps preferences and feedback. Project knowledge goes to the wiki.
 
 ---
 

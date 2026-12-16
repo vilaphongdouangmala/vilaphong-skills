@@ -6,9 +6,9 @@ External memory for orchestrated work in this repo. Read `index.md` first, then 
 
 | Path | Holds | Written by |
 |---|---|---|
-| `index.md` | One line per page, by category | Scribe |
+| `index.md` | One line per page, by category | Scribe; the Boards lists only by `wiki-boards` |
 | `log.md` | Append-only operation log | Everyone (append only) |
-| `now/<slug>.md` | One board per orchestrated task: live state | Orchestrator |
+| `now/<slug>.md` | One board per feature: live state, not knowledge | The thread that owns it |
 | `raw/` | Worker reports, issue/MR dumps, client material. Immutable. | Workers, Orchestrator |
 | `pages/entities/` | Apps, tables, outputs, external systems | Scribe |
 | `pages/decisions/` | Why something is the way it is, when no ADR covers it | Scribe |
@@ -72,20 +72,28 @@ Ops: `board`, `report`, `ingest`, `query`, `lint`, `promote`. Recent activity: `
 ---
 title: Payment retry fix
 status: active | blocked | done
+thread: <owner's thread or session id, set by wiki-boards>
+issue: <umbrella issue iid, when there is one>
 updated: 2026-11-23
 ---
 
 ## Goal
-## Done          (each line links its raw/ report)
-## In flight     (worker, brief one-liner)
-## Next
-## Decisions     (made during this task, with reason)
+## In flight     (worker, brief one-liner; "none" when empty)
+## Next          (the first line is the next action)
+## Done          (one line per ticket, with its raw/ report)
+## Decisions     (each choice, its reason, and who made it: user or advisor)
 ```
+
+- After each edit run `~/.claude/bin/wiki-boards save <slug>`. It stamps owner and date, rebuilds the Boards lists in `index.md`, commits, and warns about a board that is no longer true.
+- In flight and Next are replaced, never appended to: after a compaction the owner acts on them.
+- Only the owner changes a board. `--force` takes over a board that the user gave you.
+- A board stays under 15 KB. Lasting facts belong in `pages/`: ask the scribe to shrink it.
 
 ## Operations
 
 - **Report** (worker): write the full report to `raw/<date>-<board-slug>-<n>.md`; return a short summary plus the path.
-- **Ingest** (scribe): read the raw file or a closed board, update or create pages, update `index.md`, append to `log.md`. Touch only what the source supports.
-- **Query** (anyone): read `index.md`, then pages; cite the page paths in the answer. An answer worth keeping goes back in as a page via the scribe.
-- **Lint** (advisor, on request or weekly): contradictions, stale claims superseded by the repo or newer raw files, orphan pages, index lines with no page, facts that duplicate an ADR (replace with a link), oversized pages.
+- **Ingest** (scribe): read the raw file, update or create pages, update `index.md`, append to `log.md`. Touch only what the source supports.
+- **Close** (scribe): when a board is done, ingest it with all its raw reports, then lint the pages touched.
+- **Query** (anyone): read `index.md`, then pages; cite the page paths in the answer. An answer worth keeping goes back in: with the user's yes, write it to `raw/`, then the scribe ingests it. Log `query | <question>`.
+- **Lint** (scribe, the touched pages at each close and the whole wiki every 30 days, logged as `lint | full`): contradictions, stale claims superseded by the repo or newer raw files, orphan pages, index lines with no page, facts that duplicate an ADR (replace with a link), oversized pages.
 - **Promote** (user approves): move a page's content into `docs/` (ADR, glossary), leave a stub page that links to it.

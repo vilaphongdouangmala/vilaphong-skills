@@ -6,52 +6,89 @@ One Claude Code session plans and delegates. Subagents do the work. A local wiki
 
 | Part | What it is | What it does |
 |---|---|---|
-| **Orchestrator** | Your normal session, started with `/orchestrate <request>` | Plans, briefs workers, checks their claims against the diff/tests, keeps a board per request. Does almost no work itself, so its context stays small. |
-| **Worker** | Subagent (`agents/worker.md`, Sonnet by default) | Does exactly one briefed task in a fresh context. Writes a full report to the wiki and returns 4 lines: status, report path, summary, needs. |
-| **Advisor** | Subagent (`agents/advisor.md`, Opus) | Called when a worker is blocked, fails twice, or a choice has real tradeoffs. Reads the code itself, recommends, writes the next brief. Its memory is the wiki's `pages/lessons/`. |
-| **Scribe** | Subagent (`agents/scribe.md`, Sonnet) | Turns worker reports and closed boards into wiki pages, updates the index, commits. |
-| **LLM wiki** | Plain markdown in `<repo>/.scratch/wiki`, its own git repo, gitignored by the project | Shared external memory: boards (live state), raw reports (immutable), pages (entities, decisions, lessons). Rules are in `SCHEMA.md`. |
-| **Hook** | `hooks/wiki-boards.sh` on `SessionStart` (compact, resume) | After autocompact or resume, lists open boards so the Orchestrator re-reads its state instead of guessing. |
+| **Orchestrator** | Your normal session, started with `/orchestrate <request>` | Plans, briefs workers, checks their claims, keeps one board per feature, asks you. It never finishes a task itself, so its context stays small. |
+| **Worker** | Subagent (`agents/worker.md`, Sonnet by default) | Does exactly one briefed task in a fresh context. Stops at a big choice instead of making it. Writes a full report to the wiki and returns a short summary. |
+| **Advisor** | Subagent (`agents/advisor.md`, Opus) | Counsels the orchestrator on open choices, failed tasks and the plan of a large feature. Reads the code itself, recommends, and names what only you can decide. |
+| **Scribe** | Subagent (`agents/scribe.md`, Sonnet) | Turns reports and closed boards into wiki pages, and lints them. |
+| **LLM wiki** | Markdown in `<repo>/.scratch/wiki`, its own git repo, ignored by the project | Shared memory: boards (live state), raw reports (immutable), pages (entities, decisions, lessons). Rules are in its `SCHEMA.md`. |
+| **`bin/wiki-boards`** | Script and `SessionStart` hook | Saves a board with its owner, keeps the board lists in `index.md`, warns when a board is out of date. After a compaction it points the session back at its own boards. |
+| **`bin/heavy-run`** | Script and `PreToolUse` hook | At most two test suites or builds run at once on the machine, across all sessions. |
+| **`hooks/worker-brief.py`** | `PreToolUse` and `SubagentStop` hook | Refuses an incomplete brief, work that continues an undecided task, and a worktree copied from the wiki repo. |
 
 ```
- you --> Orchestrator --brief--> Worker --report--> wiki/raw/
-             |  ^                                      |
-             |  '------- 4-line summary ---------------'
-             |
-             +-- stuck / failed twice --> Advisor --> next brief
-             |                             (reads/writes pages/lessons)
-             +-- reusable finding -------> Scribe --> wiki/pages + index
-             |
-             '-- state ------------------> wiki/now/<board>.md
+              you
+               ^
+               |  approvals, big decisions
+               v
+         ORCHESTRATOR <--- question / advice ---> ADVISOR
+           |       ^
+     brief |       | report
+           v       |
+            WORKER ----- full report ----> wiki/raw ---> SCRIBE ---> wiki/pages
 ```
+
+## Who decides
+
+| The worker reports | What happens |
+|---|---|
+| `done`, small choices only | The orchestrator accepts it |
+| `blocked` on `setup` | The orchestrator fixes the dispatch |
+| `blocked` on `user` (sign-in, access) | It asks you |
+| `blocked` on `decision`, `failed`, or a big choice inside a `done` report | It consults the advisor, then puts a `DECISION: ... (advisor)` line in the next brief |
+| A choice that changes the product's behaviour, the scope, stored production data, security, cost or an earlier decision, or that cannot be undone | It asks you, with the advisor's recommendation |
+
+The hook enforces the `DECISION:` line after a `failed` or undecided report, and checks that an advisor really answered. It cannot see a big choice inside a `done` report, and it cannot check that `(user)` is true: only the role texts cover those.
 
 ## Setup
 
-Requires Claude Code and git. Run from the `orchestrator-kit/` folder of a clone of this repo.
+Requires Claude Code, git and Python 3.9+ on macOS or Linux. Run from the `orchestrator-kit/` folder of a clone of this repo. To update later, pull and repeat steps 1 and 2.
 
-**1. Install the skill, agents and hook (user level, works in every repo):**
+**1. Install the skill, agents, scripts and hook (user level, works in every repo):**
 
 ```sh
-mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/hooks
+mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/hooks ~/.claude/bin
 cp -R skills/orchestrate ~/.claude/skills/
 cp agents/*.md ~/.claude/agents/
-cp hooks/wiki-boards.sh ~/.claude/hooks/ && chmod +x ~/.claude/hooks/wiki-boards.sh
+cp hooks/worker-brief.py ~/.claude/hooks/
+cp bin/heavy-run bin/wiki-boards ~/.claude/bin/ && chmod +x ~/.claude/bin/heavy-run ~/.claude/bin/wiki-boards
 ```
 
-Check first that you have no existing `worker.md`, `scribe.md` or `advisor.md` in `~/.claude/agents/`; `cp` overwrites them.
+Check first that you have no other `worker.md`, `scribe.md` or `advisor.md` in `~/.claude/agents/`; `cp` overwrites them.
 
-**2. Register the hook.** Back up `~/.claude/settings.json`, then add this entry to `hooks.SessionStart` (create the keys if missing; keep your existing entries):
+**2. Register the hooks.** Back up `~/.claude/settings.json`, then merge these entries into `hooks` (keep your existing entries):
 
 ```json
 {
-  "matcher": "compact|resume",
-  "hooks": [
-    { "type": "command", "command": "\"$HOME/.claude/hooks/wiki-boards.sh\"" }
-  ]
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact|resume|clear",
+        "hooks": [{ "type": "command", "command": "\"$HOME/.claude/bin/wiki-boards\" --hook" }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "\"$HOME/.claude/bin/heavy-run\" --hook", "timeout": 10 }]
+      },
+      {
+        "matcher": "Agent|SendMessage",
+        "hooks": [{ "type": "command", "command": "python3 \"$HOME/.claude/hooks/worker-brief.py\"", "timeout": 10 }]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "worker|advisor",
+        "hooks": [{ "type": "command", "command": "python3 \"$HOME/.claude/hooks/worker-brief.py\"", "timeout": 10 }]
+      }
+    ]
+  }
 }
 ```
 
-It goes in user settings, not the project's, because worktrees do not get a copy of `settings.local.json`.
+They go in user settings, not the project's, because worktrees do not get a copy of `settings.local.json`. If you installed an earlier version, remove its `wiki-boards.sh` entry and file.
+
+The `heavy-run` hook applies to every session, also without `/orchestrate`. Leave its entry out if you do not want that. Its limit (`SLOTS = 2`) was measured on an 8-core, 16 GB laptop: change it for your machine.
 
 **3. Create the wiki in each repo you want to orchestrate (main checkout, not a worktree):**
 
@@ -62,7 +99,9 @@ mkdir -p .scratch && cp -R <path to>/orchestrator-kit/wiki-template .scratch/wik
 git -C .scratch/wiki init -q && git -C .scratch/wiki add -A && git -C .scratch/wiki commit -qm "init wiki"
 ```
 
-Then edit the first line of `.scratch/wiki/SCHEMA.md` to name your repo. The wiki is personal (gitignored), so each teammate has their own.
+Then edit the first line of `.scratch/wiki/SCHEMA.md` to name your repo. The wiki is personal (ignored by the project), so each teammate has their own.
+
+To update an existing wiki, replace its `SCHEMA.md` (keep your own additions), give each board in `now/` the front matter that the schema shows, and run `~/.claude/bin/wiki-boards index`.
 
 **4. Start a new Claude Code session** (agents load at startup) and try a small, low-risk task:
 
@@ -70,34 +109,40 @@ Then edit the first line of `.scratch/wiki/SCHEMA.md` to name your repo. The wik
 /orchestrate <small task>
 ```
 
-Check afterwards: a board in `.scratch/wiki/now/`, a report in `raw/`, and `git -C .scratch/wiki log` showing the Scribe's commit if it ingested anything.
+Check afterwards: a board in `.scratch/wiki/now/` with a `thread:`, and a report in `raw/`.
 
 ## Using it
 
 | Situation | Do this |
 |---|---|
-| New feature | `/orchestrate <feature>`. Keep talking to it as usual: redirect, add scope, answer escalations. |
-| Several features | Same session is fine: one board each, workers on separate worktrees/branches. |
-| Session got long or sluggish | Start a new one: `/orchestrate`, then "resume the open boards". State lives in the boards, not the chat. |
-| Long-running watch (e.g. feedback) | Dedicated local session: `/loop /orchestrate monitor <thing>`. Not a cloud routine: the wiki is local only. |
-| Wiki housekeeping | Ask the Orchestrator to run Advisor lint (contradictions, stale pages, orphans). |
+| New feature or fix | `/orchestrate <feature>`. Keep talking to it as usual: redirect, add scope, answer questions. |
+| Several features | The same long session is fine: one board each, a fresh worker per task. Give a feature its own session when it needs a long design or more than about 6 tickets. |
+| Context compacted | Nothing to do. The hook points the session back at its boards. |
+| Feature finished | The orchestrator closes the board; the scribe moves what was learned into pages. |
+| A useful answer outside `/orchestrate` | Save it to `raw/` and ask for the scribe to ingest it. |
 
-**Models:** workers default to Sonnet; the Orchestrator picks Opus per task for design, cross-module changes or hard debugging (table in `SKILL.md`). Advisor is always Opus.
+**Models:** workers default to Sonnet; the orchestrator picks Opus per task for design, cross-module changes or hard debugging (table in `SKILL.md`). The advisor is always Opus.
+
+**Review:** every MR gets a review by a second worker before you are asked to merge. The skill uses `scrutinize-until-ship` when you have it, and a plain cold review when you do not.
 
 ## Known gotchas
 
-- **Worker in a worktree can't write `raw/`:** the harness sometimes refuses writes outside the worktree. Fallback: the worker puts the report in its final message and the Orchestrator saves it.
-- **Board grows without end on a monitor:** boards are designed for finite tasks. For a standing board, keep the last N items and move older ones to `raw/`.
-- **Trust, but check:** a worker report is a claim. The Orchestrator and Advisor are told to verify against the diff/test output; keep that habit when you review.
+- **A running session keeps the agent texts from its start.** After an update, restart it, or tell it to add "Read `~/.claude/agents/worker.md` first" to its briefs.
+- **Worker in a worktree can't write `raw/`:** the harness sometimes refuses writes outside the worktree. Fallback: the worker puts the report in its final message and a new worker or the orchestrator saves it.
+- **`isolation: worktree` copies the repo of the current folder.** From inside the wiki that is the wiki repo, so the hook refuses it.
+- **A big feature outgrows its board:** `wiki-boards` warns at 15 KB. Ask the scribe to shrink it.
+- **Trust, but check:** a worker report is a claim. The orchestrator and advisor verify it against the diff and test output; keep that habit when you review.
 
 ## Files
 
 ```
 orchestrator-kit/
-  skills/orchestrate/SKILL.md   the Orchestrator's playbook (/orchestrate)
-  agents/worker.md              one task, report to raw/
-  agents/advisor.md             diagnosis, next brief, lessons, lint
-  agents/scribe.md              raw/boards -> pages, index, log
-  hooks/wiki-boards.sh          lists open boards after compaction/resume
+  skills/orchestrate/SKILL.md   the orchestrator's playbook (/orchestrate)
+  agents/worker.md              one task, report to raw/, stops at big choices
+  agents/advisor.md             plan check, recommendation, lessons
+  agents/scribe.md              raw/boards -> pages, index, log, lint
+  bin/wiki-boards               save boards, rebuild the index, compaction hook
+  bin/heavy-run                 limit test suites and builds, with its hook
+  hooks/worker-brief.py         guard briefs, decisions and worktrees
   wiki-template/                empty wiki: SCHEMA.md, index.md, log.md, folders
 ```
