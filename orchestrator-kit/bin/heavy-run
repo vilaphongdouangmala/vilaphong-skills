@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Limit the test suites and builds that run at once on this Mac.
+
+heavy-run <command>   waits for one of SLOTS slots, then runs the command
+heavy-run --hook      PreToolUse(Bash) hook: refuses a suite or build that does not go through heavy-run
+
+Why 2 slots (measured 2026-12-16, M3, 8 cores, 16 GB, Docker stack up): two unit suites or builds saved 14-36% of the
+time with no new failure. With extra suites on top, load reached 20, 1.6 GB went to swap and a timing spec failed.
+Integration suites share one test database and Docker builds were not measured, so those take every slot.
+
+The hook reads the command text only: a script that starts a suite under another name passes, and so does anything it
+cannot parse.
+"""
+import fcntl
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+from os.path import basename
+from pathlib import Path
+
+SLOTS = 2
+LOCKS = Path.home() / ".claude"
+WATCH = re.compile(r"^--(watch|watchAll|listTests|showConfig|collect-only|co|help|version)$|^--watch=true$|^-h$")
+SPEC = re.compile(r"\.(int-|e2e-)?(spec|test)\.[cm]?[jt]sx?(:\d+)?$|(^|/)test_\w+\.py(::.*)?$|_test\.py(::.*)?$")
+VALUED = {"-t", "--testNamePattern", "--config", "-c", "-k", "-m", "-p", "-n", "--include", "--maxWorkers", "-w", "--project", "--configuration"}
+KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "exec", "command", "nohup", "env", "builtin", "caffeinate"}
+
+
+def simple_commands(text):
+    text = re.sub(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?^\s*\2[ \t]*$", r"\3", text, flags=re.S | re.M)
+    text = re.sub(r"^\s*#[^\n]*$", "", text.replace("\\\n", " "), flags=re.M)
+    lex = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+    lex.whitespace, lex.commenters, lex.whitespace_split = " \t\r", "", True
+    words, skip = [], False
+    for token in lex:
+        if token and not set(token) - set("();<>|&\n"):
+            if set(token) & set("<>"):
+                skip = True  # the next word is a redirect target
+                if words and words[-1].isdigit():
+                    words.pop()  # the 2 of 2>&1
+                continue
+            yield words
+            words = []
+        elif not skip:
+            words.append(token)
+        skip = False
+    yield words
+
+
+def strip_prefix(w):
+    while w:
+        if w[0] in KEYWORDS or re.match(r"^\w+=", w[0]):
+            w = w[1:]
+        elif w[0] in ("timeout", "gtimeout", "nice", "nvm") and len(w) > 2:
+            w = w[1:]
+            while w and (w[0].startswith("-") or re.match(r"^(v?\d[\w.]*|exec)$", w[0])):
+                w = w[1:]
+            if w[:1] == ["use"]:
+                return []
+        else:
+            return w
+    return w
+
+
+def one_spec(args):
+    paths = [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] not in VALUED)]
+    specs = [a for a in args if SPEC.search(a) and "{" not in a and "*" not in a]
+    return len(specs) == 1 and set(paths) <= set(specs)
+
+
+def is_heavy(w):
+    name, args = basename(w[0]), w[1:]
+    if name in ("npx", "bunx") or (name in ("npm", "pnpm", "yarn") and args[:1] == ["exec"]):
+        args = [a for a in (args if name in ("npx", "bunx") else args[1:]) if a not in ("-y", "--yes", "--no-install", "--no", "--")]
+        return bool(args) and is_heavy(args)
+    if name in ("uv", "poetry", "python", "python3", "node", "docker") and (name != "docker" or {"run", "exec"} & set(args)):
+        for i, a in enumerate(args):
+            if re.sub(r"\.[cm]?js$", "", basename(a)) in ("jest", "vitest", "pytest") and (name != "node" or not any(not b.startswith("-") for b in args[:i])):
+                return is_heavy([re.sub(r"\.[cm]?js$", "", basename(a)), *args[i + 1:]])
+        if name != "docker":
+            return False
+    if any(WATCH.match(a) for a in args):
+        return False  # a watcher never ends: it would hold the lock forever
+    if name in ("jest", "vitest", "pytest"):
+        return not one_spec(args)
+    if name in ("npm", "pnpm", "yarn"):
+        words = [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] not in ("--prefix", "-C", "--dir", "-w", "--workspace"))]
+        script = words[1] if words[:1] in (["run"], ["run-script"]) and len(words) > 1 else (words[0] if words else "")
+        return bool(re.match(r"^(test(:.+)?|build|t)$", script)) and not one_spec([a for a in args if a not in words[:2] or SPEC.search(a)])
+    if name == "ng":
+        return args[:1] in (["test"], ["build"]) and not one_spec(args[1:])
+    if name == "nest":
+        return args[:1] == ["build"]
+    if name == "make":
+        return any(re.match(r"^(test|build)([-:_].*)?$", a) for a in args)
+    if name in ("docker", "docker-compose"):
+        return "--build" in args or "build" in args[:2] or ("compose" in [name[7:], *args] and "build" in args)
+    return False
+
+
+def needs_all_slots(w):
+    return any("integration" in a or re.search(r"\bint-spec\b", a) for a in w) or basename(w[0]).startswith("docker")
+
+
+def heavy_commands(text, bare_only=False):
+    for words in simple_commands(text):
+        w = strip_prefix(words)
+        if w and basename(w[0]) == "lockf":
+            i = next((i for i, a in enumerate(w[1:], 1) if not a.startswith("-") and w[i - 1] != "-t"), len(w))
+            w = strip_prefix(w[i + 1:])
+        if w and basename(w[0]) == "heavy-run":
+            if bare_only:
+                continue
+            w = strip_prefix(w[1:])
+        if not w:
+            continue
+        if basename(w[0]) in ("sh", "bash", "zsh", "eval"):
+            script = next((a for i, a in enumerate(w) if i and (w[0] == "eval" or re.match(r"^-\w*c$", w[i - 1]))), None)
+            if script:
+                yield from heavy_commands(script, bare_only)
+        elif is_heavy(w):
+            yield w
+
+
+def hook():
+    command = json.load(sys.stdin).get("tool_input", {}).get("command", "")
+    try:
+        found = next(heavy_commands(command, bare_only=True), None)
+    except ValueError:  # unbalanced quotes
+        return 0
+    if not found:
+        return 0
+    print(f"Refused: `{' '.join(found)}` is a test suite or build, and only {SLOTS} may run at once on this Mac.\n"
+          "Put `~/.claude/bin/heavy-run` directly before it. For a chain: ~/.claude/bin/heavy-run sh -c 'a && b'.\n"
+          "Use run_in_background with a long timeout: waiting for a slot counts as run time. "
+          "One spec file, type checks and lint do not need it.", file=sys.stderr)
+    return 2
+
+
+def take_slots(everything):
+    files = [open(LOCKS / f"heavy-run{n or ''}.lock", "w") for n in range(SLOTS)]
+    held = []
+    told = False
+    while len(held) < (SLOTS if everything else 1):
+        # Every slot in order, so two commands that want them all cannot block each other.
+        for f in ([files[len(held)]] if everything else files):
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held.append(f)
+                break
+            except BlockingIOError:
+                pass
+        else:
+            if not told:
+                print("heavy-run: waiting for a free slot", file=sys.stderr, flush=True)
+                told = True
+            time.sleep(0.5)
+    return held
+
+
+def run(argv):
+    held = None
+    if "HEAVY_RUN" not in os.environ:  # inside another heavy-run the slot is already held
+        try:
+            everything = any(needs_all_slots(w) for w in heavy_commands(shlex.join(argv)))
+        except ValueError:
+            everything = False
+        held = take_slots(everything)
+    child = subprocess.Popen(argv, env={**os.environ, "HEAVY_RUN": "1"})
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, lambda n, _: child.send_signal(n))
+    code = child.wait()
+    del held
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    if not sys.argv[1:]:
+        sys.exit(__doc__)
+    sys.exit(hook() if sys.argv[1] == "--hook" else run(sys.argv[1:]))

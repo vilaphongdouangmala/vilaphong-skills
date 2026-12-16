@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Keep the orchestration boards (now/*.md) of an LLM wiki true.
+
+wiki-boards save <slug>   stamp the board, rebuild the board lists in index.md, commit both
+wiki-boards index         rebuild the board lists in index.md only, and report problems
+wiki-boards --hook        SessionStart hook: point a session back at the boards its thread owns
+
+Run it from the project, any of its worktrees, or the wiki.
+"""
+import argparse
+import datetime
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ME = os.environ.get("T3CODE_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+STATUSES = ("active", "blocked", "done")
+MAX_KB = 15  # an open board is read in full after every compaction
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+
+
+def find_wiki(start):
+    out = git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if out.returncode:
+        return None
+    root = Path(out.stdout.strip()).parent
+    return next((w for w in (root, root / ".scratch/wiki") if (w / "SCHEMA.md").is_file() and (w / "now").is_dir()), None)
+
+
+def meta(text):
+    head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return dict(re.findall(r"^(\w+):[ \t]*(.*?)[ \t]*(?:#.*)?$", head[1], re.M)) if head else {}
+
+
+def section(text, name):
+    found = re.search(rf"^## {name}\b[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return found[1].strip() if found else ""
+
+
+def set_meta(text, key, value):
+    if not re.match(r"---\n", text):
+        text = "---\n---\n" + text
+    end = text.index("\n---\n", 3) if "\n---\n" in text[3:] else 3
+    head, rest = text[:end], text[end:]
+    line = f"{key}: {value}"
+    new = re.sub(rf"^{key}:.*$", lambda _: line, head, flags=re.M)
+    return (new if new != head or line in head else head + "\n" + line) + rest
+
+
+def load(wiki):
+    boards = []
+    for path in sorted((wiki / "now").glob("*.md")):
+        text = path.read_text()
+        m = meta(text)
+        boards.append({"path": path, "text": text, "title": m.get("title") or path.stem, "status": m.get("status", ""),
+                       "thread": m.get("thread", ""), "issue": m.get("issue", ""), "updated": m.get("updated", "")})
+    return boards
+
+
+def problems(b):
+    if b["status"] not in STATUSES:
+        yield f"status is '{b['status']}', not one of {', '.join(STATUSES)}"
+    if b["status"] == "done":
+        return
+    if not b["thread"]:
+        yield "no thread: nobody is pointed back at it after a compaction"
+    if not section(b["text"], "Next"):
+        yield "Next is empty: write the next action, or close the board"
+    if len(b["text"].encode()) > MAX_KB * 1024:
+        yield f"{len(b['text'].encode()) // 1024} KB: have the scribe move lasting facts to pages/ (limit {MAX_KB} KB)"
+
+
+def index_line(b):
+    link = f"- [{b['title']}](now/{b['path'].name})"
+    issue = f", #{b['issue'].lstrip('#')}" if b["issue"] else ""
+    if b["status"] == "done":
+        return f"{link}: done {b['updated']}{issue}"
+    first = next((l for l in section(b["text"], "Next").splitlines() if l.strip()), "")
+    first = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", first).strip(" -*")
+    return f"{link}: {b['status'] or 'no status'}{issue}" + (f", next: {first[:90]}{'...' if len(first) > 90 else ''}" if first else "")
+
+
+def write_index(wiki, boards):
+    index = wiki / "index.md"
+    text = index.read_text()
+    newest = sorted(boards, key=lambda b: b["updated"], reverse=True)
+    lists = "".join(f"## Boards ({name})\n" + "".join(index_line(b) + "\n" for b in newest if (b["status"] == "done") == done) + "\n"
+                    for name, done in (("open", False), ("done", True)))
+    rest = re.sub(r"^## Boards\b.*?(?=^## (?!Boards\b)|\Z)", "", text, flags=re.S | re.M)
+    at = re.search(r"^## ", rest, re.M)
+    cut = at.start() if at else len(rest)
+    tmp = index.with_suffix(".tmp")
+    tmp.write_text(rest[:cut] + lists + rest[cut:])
+    tmp.replace(index)
+
+
+def commit(wiki, message, paths):
+    git(wiki, "add", "--", *paths)
+    for _ in range(5):  # another session can hold git's own lock for a moment
+        out = git(wiki, "commit", "-q", "-m", message, "--", *paths)
+        if "index.lock" not in out.stderr:
+            break
+        time.sleep(1)
+    if out.stderr:
+        sys.exit(f"Saved but not committed: {out.stderr.strip()}")
+
+
+def save(wiki, slug, force):
+    path = wiki / "now" / f"{slug}.md"
+    if not path.is_file():
+        sys.exit(f"No board {path}")
+    text = path.read_text()
+    owner = meta(text).get("thread", "")
+    if owner and owner != ME and not force:
+        sys.exit(f"{slug} belongs to thread {owner}. Not saved. Use --force only when the user gave you the board.")
+    if (not owner or force) and ME:
+        text = set_meta(text, "thread", ME)
+    text = set_meta(text, "updated", datetime.date.today().isoformat())
+    path.write_text(text)
+    old = git(wiki, "show", f"HEAD:now/{slug}.md").stdout
+    live = lambda t: (section(t, "In flight"), section(t, "Next"))
+    if old and meta(text).get("status") != "done" and live(old) == live(text) and any(section(old, s) != section(text, s) for s in ("Done", "Decisions")):
+        print("Warning: you added to the board, but In flight and Next did not change. Replace them if they are no longer true.")
+    boards = load(wiki)
+    write_index(wiki, boards)
+    commit(wiki, f"board: {slug}", [f"now/{slug}.md", "index.md"])
+    for p in problems(next(b for b in boards if b["path"] == path)):
+        print(f"Warning: {p}")
+
+
+def hook():
+    wiki = find_wiki(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    if not wiki:
+        return
+    boards = [b for b in load(wiki) if b["status"] != "done"]
+    mine = [b for b in boards if b["thread"] and b["thread"] == ME]
+    free = [b for b in boards if not b["thread"]]
+    if mine:
+        print("You own these boards. Read each one before you continue, and trust it over your memory of the conversation:")
+        for b in mine:
+            print(f"- {b['path']}: {b['title']} ({b['status']})")
+    if free:
+        print("Open boards without an owner (if one is yours, run `~/.claude/bin/wiki-boards save <slug>`): " + ", ".join(b["path"].stem for b in free))
+
+
+def main():
+    if sys.argv[1:] == ["--hook"]:
+        return hook()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("save")
+    s.add_argument("slug")
+    s.add_argument("--force", action="store_true", help="take over a board the user gave you")
+    sub.add_parser("index")
+    a = p.parse_args()
+    wiki = find_wiki(os.getcwd())
+    if not wiki:
+        sys.exit("No LLM wiki for this directory")
+    with open(wiki / ".git/boards.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if a.command == "save":
+            return save(wiki, a.slug, a.force)
+        boards = load(wiki)
+        write_index(wiki, boards)
+        for b in boards:
+            for text in problems(b):
+                print(f"{b['path'].stem}: {text}")
+
+
+main()

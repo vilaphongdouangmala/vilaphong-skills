@@ -2,6 +2,8 @@
 
 ## Boards (open)
 
+## Boards (done)
+
 ## Entities
 
 ## Decisions
