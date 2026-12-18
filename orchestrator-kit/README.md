@@ -32,12 +32,13 @@ One Claude Code session plans and delegates. Subagents do the work. A local wiki
 | The worker reports | What happens |
 |---|---|
 | `done`, small choices only | The orchestrator accepts it |
+| A small choice that the code, an ADR, a wiki page or a reviewer's evidence settles | The orchestrator settles it: `DECISION: ... (orchestrator)`, with the evidence on the board |
 | `blocked` on `setup` | The orchestrator fixes the dispatch |
 | `blocked` on `user` (sign-in, access) | It asks you |
 | `blocked` on `decision`, `failed`, or a big choice inside a `done` report | It consults the advisor, then puts a `DECISION: ... (advisor)` line in the next brief |
 | A choice that changes the product's behaviour, the scope, stored production data, security, cost or an earlier decision, or that cannot be undone | It asks you, with the advisor's recommendation |
 
-The hook enforces the `DECISION:` line after a `failed` or undecided report, and checks that an advisor really answered. It cannot see a big choice inside a `done` report, and it cannot check that `(user)` is true: only the role texts cover those.
+The hook enforces an `(advisor)` or `(user)` line after a `failed` or undecided report, and refuses `(advisor)` when no advisor answered in the thread. It cannot see a big choice inside a `done` report or a big choice labelled `(orchestrator)`, and it cannot check that `(user)` is true: only the role texts and the board cover those.
 
 ## Setup
 
