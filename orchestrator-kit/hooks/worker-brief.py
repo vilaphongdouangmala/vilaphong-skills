@@ -4,6 +4,8 @@
 PreToolUse(Agent|SendMessage): refuse an incomplete worker brief, a worktree copied from the
 wiki repo, and work that continues an open decision without saying who decided.
 SubagentStop: remember which workers stopped on a decision, and when an advisor answered.
+A DECISION line names its source: (user), (advisor) or (orchestrator). (advisor) needs a real advisor
+answer in this thread; a failed or blocked task needs (advisor) or (user).
 """
 import fcntl
 import json
@@ -64,6 +66,11 @@ def on_dispatch(event, state, thread):
     call = event["tool_input"]
     text = call.get("prompt") or call.get("message") or ""
     text = text if isinstance(text, str) else json.dumps(text)
+    sources = re.findall(r"^[\s>*-]*DECISION\b.*\((advisor|user|orchestrator)\b", text, re.M | re.I)
+    if "advisor" in (s.lower() for s in sources) and thread not in state["advised"]:
+        refuse("a DECISION line names the advisor, but no advisor has answered in this thread. "
+               "Consult `advisor`, or name the real source: (orchestrator) for a small choice with clear evidence, "
+               "(user) for the user's answer.")
     mine = {k: v for k, v in state["open"].items() if v["thread"] == thread}
     continued = {k: v for k, v in mine.items()
                  if call.get("to") == k or (v["report"] and os.path.basename(v["report"].strip("`")) in text)}
@@ -73,7 +80,8 @@ def on_dispatch(event, state, thread):
         if not source:
             refuse(f"this continues a worker that stopped on a decision or failed ({names}). "
                    "Consult `advisor`, or ask the user when the choice is theirs. Then add the line:\n"
-                   "  DECISION: <the choice and its reason> (advisor)   or   (user)")
+                   "  DECISION: <the choice and its reason> (advisor)   or   (user)\n"
+                   "(orchestrator) is not enough here: a failed or blocked task always goes to the advisor.")
         if source[1] == "advisor" and state["advised"].get(thread, 0) < max(v["at"] for v in continued.values()):
             refuse(f"no advisor has answered since that worker stopped ({names}). Consult `advisor` first.")
         for k in continued:

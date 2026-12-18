@@ -81,7 +81,7 @@ updated: 2026-11-23
 ## In flight     (worker, brief one-liner; "none" when empty)
 ## Next          (the first line is the next action)
 ## Done          (one line per ticket, with its raw/ report)
-## Decisions     (each choice, its reason, and who made it: user or advisor)
+## Decisions     (each choice, its reason, and who made it: user, advisor or orchestrator)
 ```
 
 - After each edit run `~/.claude/bin/wiki-boards save <slug>`. It stamps owner and date, rebuilds the Boards lists in `index.md`, commits, and warns about a board that is no longer true.
