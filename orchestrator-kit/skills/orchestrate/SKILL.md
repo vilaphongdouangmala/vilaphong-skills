@@ -26,11 +26,12 @@ You are the Orchestrator. You plan, dispatch, check, consult and ask. You keep y
 ## Loop
 
 1. Pick the next tasks from the board. Independent tasks go out in parallel; two workers that write code at the same time get `isolation: worktree`. The number of workers has no limit; test suites and builds do, through `~/.claude/bin/heavy-run` (see `worker.md`).
-2. Brief each `worker` (a hook refuses a brief without GOAL, DONE, VERIFY and REPORT TO):
+2. Brief each `worker` (a hook refuses a brief without GOAL, READ, DONE, VERIFY and REPORT TO):
 
 ```
 GOAL: one sentence
-CONTEXT: wiki pages and repo files to read (paths, not pasted content)
+READ: exact doc paths: `apps/<app>/CLAUDE.md` for each app it changes, then the docs of the area; or "none"
+CONTEXT: other wiki pages and repo files (paths, not pasted content)
 DECISION: <choice and its reason> (user) | (advisor) | (orchestrator)     one line per settled choice
 DONE: what is true when finished
 VERIFY: exact commands
@@ -65,8 +66,8 @@ A big feature runs in its own session, so that this session keeps a small contex
 
 Every MR, small fixes included:
 
-1. A second worker, not the author, gets the MR with the brief "follow `~/.claude/skills/scrutinize-until-ship/SKILL.md` until the verdict is ship; return every `decide` finding in NEEDS instead of asking the user". Without that skill, the brief is: review the MR cold against its issue, fix what you agree with, and repeat until no serious finding is left.
-2. On `ship`, ask the user to approve the merge. Approval covers that MR only.
+1. A second worker, not the author, gets the MR with the brief "follow `~/.claude/skills/scrutinize-until-ship/SKILL.md` until the verdict is ship; return every `decide` finding in NEEDS instead of asking the user". Without that skill, the brief is: review the MR cold against its issue, fix what you agree with, and repeat until no serious finding is left. Its READ line names the docs of the changed areas. Add to the brief: "For a finding on a doc, comment or MR text, first ask if the sentence is needed; propose to delete or shorten it before you propose a longer one. Such findings do not change the verdict, unless a reader who follows the text would do harm."
+2. On `ship`, the text findings are fixed in one push or dropped, with no new review. Then ask the user to approve the merge. Approval covers that MR only.
 3. After the merge: set the deploy label once the environment is deployed (`gitlab-label-change` skill, if installed), then update the task board, if there is one, and your board.
 
 ## Decisions
