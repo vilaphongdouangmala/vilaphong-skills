@@ -18,6 +18,7 @@ from pathlib import Path
 
 FIELDS = {
     "GOAL": "one sentence",
+    "READ": "the exact path of each doc the work needs, starting with apps/<app>/CLAUDE.md for each app it changes, or \"none\"",
     "DONE": "what is true when finished",
     "VERIFY": "exact commands, or \"none\" and why",
     "REPORT TO": "<WIKI>/raw/<date>-<board-slug>-<n>.md",
